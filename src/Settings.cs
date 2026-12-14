@@ -50,6 +50,18 @@ namespace Syniq.ChequePrinter
         /// <summary>A cheque job older than this is thrown away instead of printed (the agent was not running).</summary>
         public int MaxJobAgeMinutes = 10;
 
+        /// <summary>
+        /// The printer's network address for printing from Syniq through the local helper (2026-12-13): an IP
+        /// ("192.168.110.236") or an IPP address ("ipp://host:631/ipp/print"). Empty = the helper cannot print.
+        /// </summary>
+        public string PrinterAddress = "";
+
+        /// <summary>The port the local helper listens on, on 127.0.0.1 only (Syniq's web app looks for it there).</summary>
+        public int HelperPort = LocalHelper.DefaultPort;
+
+        /// <summary>More web origins allowed to print through the helper, comma separated (Syniq's own sites always are).</summary>
+        public string AllowedOrigins = "";
+
         public bool IsCustomMedia { get { return MediaOption == "psk:CustomMediaSize"; } }
 
         /// <summary>The machine-wide settings folder setup creates (and uninstall deletes): never redirected.</summary>
@@ -96,6 +108,9 @@ namespace Syniq.ChequePrinter
             Add(sb, "OffsetRightMm", F(OffsetRightMm));
             Add(sb, "OffsetDownMm", F(OffsetDownMm));
             Add(sb, "MaxJobAgeMinutes", MaxJobAgeMinutes.ToString(CultureInfo.InvariantCulture));
+            Add(sb, "PrinterAddress", PrinterAddress);
+            Add(sb, "HelperPort", HelperPort.ToString(CultureInfo.InvariantCulture));
+            Add(sb, "AllowedOrigins", AllowedOrigins);
             return sb.ToString();
         }
 
@@ -132,6 +147,10 @@ namespace Syniq.ChequePrinter
             s.OffsetRightMm = Num(map, "OffsetRightMm", s.OffsetRightMm);
             s.OffsetDownMm = Num(map, "OffsetDownMm", s.OffsetDownMm);
             s.MaxJobAgeMinutes = (int)Num(map, "MaxJobAgeMinutes", s.MaxJobAgeMinutes);
+            s.PrinterAddress = Str(map, "PrinterAddress", s.PrinterAddress);
+            int port = (int)Num(map, "HelperPort", s.HelperPort);
+            s.HelperPort = port > 1024 && port < 65536 ? port : LocalHelper.DefaultPort;
+            s.AllowedOrigins = Str(map, "AllowedOrigins", s.AllowedOrigins);
             return s;
         }
 

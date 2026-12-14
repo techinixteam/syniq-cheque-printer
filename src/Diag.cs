@@ -50,6 +50,15 @@ namespace Syniq.ChequePrinter
                 case "rewrite": Rewrite(args[1], args[2], args[3]); return 0;
                 case "print": Print(args[1], args[2]); return 0;
                 case "testpattern": TestPatternCmd(args[1], args.Count > 2 ? args[2] : null); return 0;
+                case "sheettest":
+                {
+                    // The helper's alignment test as a PDF file (nothing printed): sheettest <out.pdf> [address]
+                    Settings s = Settings.Load() ?? new Settings();
+                    if (args.Count > 2) s.PrinterAddress = args[2];
+                    File.WriteAllBytes(args[1], PdfSheet.AlignmentTest(s));
+                    Console.WriteLine("written " + args[1] + "  (rotate " + PdfSheet.RotateOf(s) + ", offset " + s.OffsetRightMm + "/" + s.OffsetDownMm + " mm)");
+                    return 0;
+                }
                 case "jobs": Jobs(args[1]); return 0;
                 case "readjob": File.WriteAllBytes(args[3], Spooler.ReadJob(args[1], uint.Parse(args[2]))); Console.WriteLine("written " + args[3]); return 0;
                 case "deletejob": Spooler.DeleteJob(args[1], uint.Parse(args[2])); Console.WriteLine("deleted"); return 0;

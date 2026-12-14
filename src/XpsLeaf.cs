@@ -231,11 +231,20 @@ namespace Syniq.ChequePrinter
         /// </summary>
         static bool FindLeafRect(XmlElement root, Layout layout, out double x, out double y, out double w, out double h)
         {
+            // A clipped Canvas first (how Chrome's pages come through the XPS Document Writer); then any other clipped
+            // element - through the Print To PDF stand-in, Windows' converter (MXDC) also puts clips straight on a Path
+            // or Glyphs element (2026-12-13).
+            return FindLeafRect(root, layout, true, out x, out y, out w, out h) || FindLeafRect(root, layout, false, out x, out y, out w, out h);
+        }
+
+        static bool FindLeafRect(XmlElement root, Layout layout, bool canvases, out double x, out double y, out double w, out double h)
+        {
             x = y = w = h = 0;
             double want = layout.LeafWidth / layout.LeafHeight;
-            foreach (XmlNode n in root.GetElementsByTagName("Canvas", root.NamespaceURI))
+            foreach (XmlNode n in root.GetElementsByTagName("*"))
             {
-                var c = (XmlElement)n;
+                var c = n as XmlElement;
+                if (c == null || c == root || (c.LocalName == "Canvas") != canvases || !c.HasAttribute("Clip")) continue;
                 string clip = c.GetAttribute("Clip");
                 double cx, cy, cw, ch;
                 if (!RectOf(clip, out cx, out cy, out cw, out ch)) continue;

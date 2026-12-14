@@ -142,6 +142,7 @@ namespace Syniq.ChequePrinter
             string line1 = "SYNIQ ALIGNMENT TEST - the printed lines must sit exactly on the cheque's own lines.";
             string line2 = string.Format(CultureInfo.InvariantCulture, "Adjustment now: right {0:+0.0;-0.0;0.0} mm, down {1:+0.0;-0.0;0.0} mm.  Printer: {2}",
                 s.OffsetRightMm, s.OffsetDownMm, s.Printer);
+            Mark(page, 22.0, s.LeafHeightMm * 0.70 + 0.2, 3.2);
             Label(page, line1, 30.0, s.LeafHeightMm * 0.70, 7.5);
             Label(page, line2, 30.0, s.LeafHeightMm * 0.70 + 3.6, 6.5);
 
@@ -185,6 +186,14 @@ namespace Syniq.ChequePrinter
             Place(page, new Line { X1 = 0, Y1 = 0, X2 = 0, Y2 = Mm(2), Stroke = Brushes.Black, StrokeThickness = Mm(0.2) }, Mm(x1), Mm(y - 1));
             Place(page, new Line { X1 = 0, Y1 = 0, X2 = 0, Y2 = Mm(2), Stroke = Brushes.Black, StrokeThickness = Mm(0.2) }, Mm(x2), Mm(y - 1));
             Label(page, label, x1 + 0.8, y - 3.0);
+        }
+
+        /// <summary>The SyniQ mark (src/BrandArt.cs), in black, <paramref name="heightMm"/> tall, its top-left at (x, y).</summary>
+        static void Mark(FixedPage page, double xMm, double yMm, double heightMm)
+        {
+            double h = Mm(heightMm), w = h * BrandArt.MarkWidth / BrandArt.MarkHeight;
+            var mark = new System.Windows.Shapes.Path { Data = Geometry.Parse("F0 " + BrandArt.MarkPath), Fill = Brushes.Black, Stretch = Stretch.Uniform, Width = w, Height = h };
+            Place(page, mark, Mm(xMm), Mm(yMm));
         }
 
         static void Cross(FixedPage page, double x, double y)

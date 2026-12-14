@@ -150,6 +150,9 @@ namespace Syniq.ChequePrinter
 
         readonly NotifyIcon tray;
         readonly System.Windows.Forms.Timer timer;
+        /// <summary>The local print helper Syniq's Print cheque talks to (2026-12-13), and the UI thread its notes go through.</summary>
+        readonly LocalHelper helper;
+        readonly SynchronizationContext ui;
         /// <summary>When the agent started, by the PC clock; moved back with the clock if someone sets it back (see FollowClock).</summary>
         DateTime startedUtc = DateTime.UtcNow;
         readonly Stopwatch sinceStart = Stopwatch.StartNew();
@@ -188,7 +191,10 @@ namespace Syniq.ChequePrinter
             UserState.PruneOld();
             tray = new NotifyIcon { Icon = Program.AppIcon(), Text = Program.AppName, Visible = true };
             var menu = new ContextMenuStrip();
-            var title = new ToolStripMenuItem(Program.AppName) { Enabled = false };
+            // The SyniQ title row: the app tile, the name in bold cobalt; it opens the settings like a double-click.
+            var title = new ToolStripMenuItem(Program.AppName, Program.AppIcon().ToBitmap(), delegate { Program.StartSelf("/settings"); });
+            title.Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
+            title.ForeColor = Brand.Cobalt;
             menu.Items.Add(title);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Settings...", null, delegate { Program.StartSelf("/settings"); });
@@ -203,11 +209,22 @@ namespace Syniq.ChequePrinter
             timer.Tick += delegate { Tick(); };
             timer.Start();
             Log.Write("agent " + Program.Version + " started for " + Environment.UserDomainName + "\\" + Environment.UserName);
+
+            // The menu strip above installed the WinForms context: the helper's balloon notes are posted through it.
+            ui = SynchronizationContext.Current;
+            helper = new LocalHelper(delegate(ToolTipIcon icon, string text)
+            {
+                if (ui != null) ui.Post(delegate { Notify(icon, text); }, null);
+                else Notify(icon, text);
+            });
+            Settings hs = Settings.Load();
+            helper.Start(hs != null ? hs.HelperPort : LocalHelper.DefaultPort);
         }
 
         protected override void ExitThreadCore()
         {
             timer.Stop();
+            helper.Dispose();
             tray.Visible = false;
             tray.Dispose();
             foreach (Mutex m in claims.Values) if (m != null) m.Dispose();

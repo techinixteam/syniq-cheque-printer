@@ -24,6 +24,7 @@ namespace Syniq.ChequePrinter
     {
         readonly ComboBox printerBox = DropDown(380);
         readonly ComboBox binBox = DropDown(380);
+        readonly TextBox addressBox = new TextBox { Width = 200 };
         readonly ComboBox feedBox = DropDown(380);
         readonly ComboBox mediaBox = DropDown(380);
         readonly ComboBox alongBox = DropDown(150);
@@ -34,8 +35,8 @@ namespace Syniq.ChequePrinter
         readonly NumericUpDown leafH = Number(30, 150, 74);
         readonly NumericUpDown moveX = Number(0, 150, 0);
         readonly NumericUpDown moveY = Number(0, 150, 0);
-        readonly Label paperHint = new Label { AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = SystemColors.GrayText, Margin = new Padding(3, 0, 3, 4), Visible = false };
-        readonly Label status = new Label { AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(3, 10, 3, 6) };
+        readonly Label paperHint = new Label { AutoSize = true, MaximumSize = new Size(600, 0), ForeColor = Color.FromArgb(0x9A, 0x4A, 0x06), Margin = new Padding(3, 0, 3, 4), Visible = false };
+        readonly ToneLabel status = new ToneLabel(Tone.Neutral) { MaximumSize = new Size(700, 0), Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 10, 3, 4) };
         readonly Button installButton = new Button { AutoSize = true, Text = "Install" };
         readonly Button testButton = new Button { AutoSize = true, Text = "Print alignment test" };
         readonly Button uninstallButton = new Button { AutoSize = true, Text = "Uninstall" };
@@ -64,50 +65,65 @@ namespace Syniq.ChequePrinter
             Text = Program.WindowTitle;
             Icon = Program.AppIconLarge();
             Font = SystemFonts.MessageBoxFont;
+            BackColor = Color.White;
+            ForeColor = Brand.Ink;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = true;
             StartPosition = FormStartPosition.CenterScreen;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(12);
+            Padding = Padding.Empty;
 
-            var grid = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill };
+            // SyniQ branding (2026-12-13): the cobalt header band, the settings on white, the buttons on a canvas footer.
+            var root = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = Padding.Empty };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f)); // the header and footer span the whole window
+            root.Controls.Add(new BrandHeader("Cheque Printer", "Prints Syniq cheques on the office printer", "v" + Program.Version) { Dock = DockStyle.Fill });
+
+            var grid = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(16, 16, 16, 8) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
             Span(grid, new Label
             {
                 AutoSize = true,
-                MaximumSize = new Size(560, 0),
-                Margin = new Padding(3, 0, 3, 10),
+                MaximumSize = new Size(700, 0),
+                ForeColor = Brand.Ink2,
+                Margin = new Padding(3, 0, 3, 12),
                 Text = "Chrome (and every other program) gets a printer called \"" + Program.QueueName + "\". A cheque printed to it "
                      + "comes out on the printer below, placed where the cheque leaf goes through that printer.",
             });
             Row(grid, "Printer:", printerBox);
             Row(grid, "Paper tray:", binBox);
+            Row(grid, "Printer address:", Flow(addressBox, Text_("IP of that printer, e.g. 192.168.110.236 - Syniq's Print cheque prints through it")));
             Row(grid, "Cheque leaf size:", Flow(leafW, Text_("x"), leafH, Text_("mm  (width x height, as you read the cheque)")));
             Row(grid, "Leaf goes in:", feedBox);
             Row(grid, "Paper size told to the printer:", mediaBox);
             Row(grid, "Leaf sits on that paper:", Flow(Text_("along the feed"), alongBox, Text_("across"), acrossBox));
             Span(grid, paperHint);
             Row(grid, "Move the print:", Flow(moveX, Text_("mm"), dirXBox, Text_("    "), moveY, Text_("mm"), dirYBox));
-            Span(grid, new Label
+            Span(grid, new ToneLabel(Tone.Info)
             {
-                AutoSize = true,
-                MaximumSize = new Size(560, 0),
-                ForeColor = SystemColors.GrayText,
-                Margin = new Padding(3, 8, 3, 0),
+                MaximumSize = new Size(700, 0),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(3, 12, 3, 0),
                 Text = "First time on a printer: put plain paper cut to the cheque size (or a cancelled cheque) in the tray and press "
                      + "\"Print alignment test\". If the lines do not sit on the cheque's own lines, move the print by that many mm, "
                      + "test again, and Save.",
             });
             Span(grid, status);
+            root.Controls.Add(grid);
 
-            var buttons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 6, 0, 0), WrapContents = false };
+            ButtonStyle.Primary(installButton);
+            ButtonStyle.Secondary(testButton);
+            ButtonStyle.Danger(uninstallButton);
+            ButtonStyle.Secondary(closeButton);
+            var buttons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, Margin = Padding.Empty, Padding = new Padding(14, 10, 14, 12), WrapContents = false, BackColor = Brand.Canvas, Dock = DockStyle.Fill };
+            foreach (Button b in new[] { installButton, testButton, uninstallButton, closeButton }) b.Margin = new Padding(3, 0, 6, 0);
             buttons.Controls.AddRange(new Control[] { installButton, testButton, uninstallButton, closeButton });
-            Span(grid, buttons);
-            Controls.Add(grid);
+            buttons.Paint += delegate(object sender, PaintEventArgs e) { using (var pen = new Pen(Brand.Line)) e.Graphics.DrawLine(pen, 0, 0, buttons.Width, 0); };
+            root.Controls.Add(buttons);
+            Controls.Add(root);
 
             FillFeed(true);
             alongBox.Items.Add(new Item<string>("front edge", "leading"));
@@ -161,7 +177,7 @@ namespace Syniq.ChequePrinter
 
         static void Row(TableLayoutPanel grid, string label, Control control)
         {
-            grid.Controls.Add(new Label { AutoSize = true, Text = label, Anchor = AnchorStyles.Left, Margin = new Padding(3, 7, 10, 3) });
+            grid.Controls.Add(new Label { AutoSize = true, Text = label, Anchor = AnchorStyles.Left, ForeColor = Brand.Ink2, Margin = new Padding(3, 7, 14, 3) });
             control.Margin = new Padding(3, 3, 3, 3);
             grid.Controls.Add(control);
         }
@@ -216,6 +232,7 @@ namespace Syniq.ChequePrinter
                 dirXBox.SelectedIndex = s.OffsetRightMm < 0 ? 1 : 0;
                 moveY.Value = Clamp(moveY, Math.Abs(s.OffsetDownMm));
                 dirYBox.SelectedIndex = s.OffsetDownMm < 0 ? 1 : 0;
+                addressBox.Text = s.PrinterAddress ?? "";
 
                 string preferred = s.Printer;
                 bool fromSaved = !string.IsNullOrEmpty(preferred);
@@ -431,6 +448,7 @@ namespace Syniq.ChequePrinter
             s.AcrossAlign = ((Item<string>)acrossBox.SelectedItem).Value;
             s.OffsetRightMm = mx * (dirXBox.SelectedIndex == 1 ? -1 : 1);
             s.OffsetDownMm = my * (dirYBox.SelectedIndex == 1 ? -1 : 1);
+            s.PrinterAddress = addressBox.Text.Trim();
             double across = s.Landscape ? lh : lw, along = s.Landscape ? lw : lh;
             if (s.MediaWidthMm + 0.5 < across || s.MediaHeightMm + 0.5 < along)
             {
@@ -615,6 +633,11 @@ namespace Syniq.ChequePrinter
         {
             Settings s = Collect(false);
             if (s == null) return;
+            if (!string.IsNullOrEmpty(s.PrinterAddress))
+            {
+                PrintTestDirect(s);
+                return;
+            }
             if (MessageBox.Show(this, ChequeJob.LoadingPrompt(s), Program.AppName, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             Cursor = Cursors.WaitCursor;
             try
@@ -628,6 +651,37 @@ namespace Syniq.ChequePrinter
             catch (Exception ex)
             {
                 UpdateStatus("The alignment test was not printed: " + ex.Message);
+            }
+            finally { Cursor = Cursors.Default; }
+        }
+
+        /// <summary>
+        /// The alignment test the way Syniq's Print cheque prints (2026-12-13): an A4 page laid out for this printer
+        /// (PdfSheet), straight to the printer's address over IPP - so the test lands exactly where a cheque will.
+        /// </summary>
+        void PrintTestDirect(Settings s)
+        {
+            string edge = s.Landscape ? "short edge first, its right-hand end (the date / signature end) going in first" : "long edge first";
+            if (MessageBox.Show(this, "Put plain paper cut to the cheque size (" + Mm(s.LeafWidthMm) + " x " + Mm(s.LeafHeightMm) + " mm), or a cancelled cheque, in "
+                    + (string.IsNullOrEmpty(s.BinDisplay) ? s.Printer : s.Printer + ", " + s.BinDisplay) + ", face up, " + edge + ", between the guides.\n\nPrint the alignment test now?",
+                    Program.AppName, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            Cursor = Cursors.WaitCursor;
+            try
+            {
+                Ipp.Answer a = Ipp.PrintPdf(s.PrinterAddress, PdfSheet.AlignmentTest(s), "Syniq cheque alignment test", Environment.UserName);
+                if (!a.Ok)
+                {
+                    UpdateStatus("The printer at " + s.PrinterAddress + " refused the alignment test (" + (a.Message ?? "IPP status 0x" + a.Status.ToString("x4")) + ").");
+                    return;
+                }
+                testPrinted = true;
+                Log.Write("alignment test (direct) to " + s.PrinterAddress + (a.JobId.HasValue ? ", job " + a.JobId.Value : ""));
+                UpdateStatus("Alignment test sent to " + s.PrinterAddress + ". Compare it with a cheque leaf and move the print if needed, then test again."
+                    + (Unsaved(s) ? " These values are NOT saved yet: press " + installButton.Text + " to keep them." : ""));
+            }
+            catch (Exception ex)
+            {
+                UpdateStatus("The printer at " + s.PrinterAddress + " could not be reached (" + ex.Message + "). Check the address, and that the printer is on and on this network.");
             }
             finally { Cursor = Cursors.Default; }
         }
@@ -680,13 +734,17 @@ namespace Syniq.ChequePrinter
             return "This copy of the program is older than the one installed on this PC. Close this window, then open \"" + Program.AppName + "\" from the Start menu.";
         }
 
-        static string StateText()
+        /// <summary>Where the install stands, and how the status line shows it (green only when nothing is left to do).</summary>
+        static string StateText(out Tone tone)
         {
+            tone = Tone.Info;
             if (!Program.IsInstalled) return "Not installed yet: choose the printer and tray, then press Install (Windows asks for permission).";
+            tone = Tone.Warning;
             string older = OlderCopyProblem();
             if (older != null) return older;
             string repair = Installer.MachineProblem();
             if (repair != null) return "Needs repair: " + repair + " Press Save to repair it (Windows asks for permission).";
+            tone = Tone.Info;
             if (!Program.RunningInstalledCopy && !Installer.SameFiles(Program.SelfPath, Program.InstalledExe))
                 return Program.CompareWithInstalled() > 0
                     ? "Installed with an older copy of this program. Press Save to update it to this copy (Windows asks for permission)."
@@ -695,7 +753,11 @@ namespace Syniq.ChequePrinter
                 return Program.RunningAsSessionUser()
                     ? "Installed, but not running for you right now: press Save to start it."
                     : "Installed. It starts for the signed-in user when they open \"" + Program.AppName + "\" from the Start menu.";
-            return "Installed and running. In Chrome, print cheques to \"" + Program.QueueName + "\".";
+            tone = Tone.Positive;
+            Settings now = Settings.Load();
+            if (now != null && !string.IsNullOrEmpty(now.PrinterAddress))
+                return "Installed and running. Syniq's Print cheque prints straight to " + now.PrinterAddress + " through this PC.";
+            return "Installed and running. In Chrome, print cheques to \"" + Program.QueueName + "\" - or enter the printer address above so Syniq's Print cheque prints in one click.";
         }
 
         void UpdateStatus(string message)
@@ -704,7 +766,18 @@ namespace Syniq.ChequePrinter
             installButton.Text = installed ? "Save" : "Install";
             uninstallButton.Visible = installed || Installer.AnyPartPresent();
             testButton.Enabled = caps != null;
-            status.Text = message ?? printerProblem ?? StateText();
+            // Amber for a problem, cobalt for "here is the next step" or something under way, green when nothing is left to do.
+            Tone tone;
+            if (message != null) { status.Text = message; tone = IsProgress(message) ? Tone.Info : Tone.Warning; }
+            else if (printerProblem != null) { status.Text = printerProblem; tone = Tone.Warning; }
+            else status.Text = StateText(out tone);
+            status.SetTone(tone);
+        }
+
+        /// <summary>A status message that reports something done or under way, not a problem (e.g. "Alignment test sent ...").</summary>
+        static bool IsProgress(string message)
+        {
+            return message != null && (message.StartsWith("Alignment test sent", StringComparison.Ordinal) || message.StartsWith("Installed", StringComparison.Ordinal));
         }
     }
 }

@@ -99,7 +99,7 @@ namespace Syniq.ChequePrinter
                 if (Spooler.QueueExists(Program.QueueName))
                 {
                     QueueInfo qi = Spooler.Info(Program.QueueName);
-                    if (!string.Equals(qi.Driver, Program.Driver, StringComparison.OrdinalIgnoreCase))
+                    if (!Program.IsChequeDriver(qi.Driver))
                     {
                         Spooler.DeleteQueue(Program.QueueName);
                         AddChequeQueue();
@@ -134,26 +134,33 @@ namespace Syniq.ChequePrinter
         /// </summary>
         static void AddChequeQueue()
         {
-            try { AddQueue(); }
+            try { AddQueue(Program.Driver); }
             catch (Win32Exception ex)
             {
                 if (ex.NativeErrorCode != ERROR_UNKNOWN_PRINTER_DRIVER) throw;
                 // Windows 11 may ship with the XPS Document Writer feature off: turn it on, then try once more.
                 EnableXpsServices();
-                try { AddQueue(); }
+                try { AddQueue(Program.Driver); }
                 catch (Win32Exception ex2)
                 {
-                    if (ex2.NativeErrorCode == ERROR_UNKNOWN_PRINTER_DRIVER)
-                        throw new ChequeProblem("Windows' built-in \"Microsoft XPS Document Writer\" is turned off on this PC and could not be turned on. "
-                            + "Turn it on (Control Panel > Programs > Turn Windows features on or off > Microsoft XPS Document Writer), then run setup again.");
-                    throw;
+                    if (ex2.NativeErrorCode != ERROR_UNKNOWN_PRINTER_DRIVER) throw;
+                    // Newer Windows 11 builds no longer have the XPS Document Writer driver at all (the feature reports
+                    // "installed" and still none is there): build the queue on Microsoft Print To PDF instead.
+                    try { AddQueue(Program.FallbackDriver); }
+                    catch (Win32Exception ex3)
+                    {
+                        if (ex3.NativeErrorCode == ERROR_UNKNOWN_PRINTER_DRIVER)
+                            throw new ChequeProblem("Windows has neither \"Microsoft XPS Document Writer\" nor \"Microsoft Print to PDF\" on this PC. "
+                                + "Turn one on (Settings > System > Optional features, or Control Panel > Programs > Turn Windows features on or off), then run setup again.");
+                        throw;
+                    }
                 }
             }
         }
 
-        static void AddQueue()
+        static void AddQueue(string driver)
         {
-            Spooler.AddQueue(Program.QueueName, Program.Driver, Program.Port, "Syniq cheques - printed on the printer chosen in Syniq Cheque Printer settings", QueueAttributes);
+            Spooler.AddQueue(Program.QueueName, driver, Program.Port, "Syniq cheques - printed on the printer chosen in Syniq Cheque Printer settings", QueueAttributes);
         }
 
         static void EnableXpsServices()
@@ -174,7 +181,12 @@ namespace Syniq.ChequePrinter
             }
         }
 
-        /// <summary>The cheque printer's default paper = the "Syniq cheque" form, landscape: Chrome then prints the 172 x 74 mm PDF 1:1.</summary>
+        /// <summary>
+        /// The cheque printer's default paper = the "Syniq cheque" form, landscape: Chrome then prints the 172 x 74 mm PDF 1:1.
+        /// On the Print To PDF stand-in (no XPS Document Writer on this Windows) the form cannot appear - that driver offers
+        /// only its own fixed list of sizes - so the default is A4 landscape instead: Chrome draws the cheque on it inside
+        /// one clipped leaf-sized area, and the agent finds that area and lays it out as usual (XpsLeaf.FindLeafRect).
+        /// </summary>
         static void SetQueueDefaults(Settings s)
         {
             PrinterCaps caps = PrinterCaps.Read(Program.QueueName);
@@ -182,6 +194,12 @@ namespace Syniq.ChequePrinter
             foreach (MediaChoice m in caps.Media)
             {
                 if (string.Equals(m.Display, Program.FormName, StringComparison.OrdinalIgnoreCase)) { form = m; break; }
+            }
+            bool standIn = false;
+            if (form == null && string.Equals(Spooler.DriverOf(Program.QueueName), Program.FallbackDriver, StringComparison.OrdinalIgnoreCase))
+            {
+                form = StandInPaper(caps, s);
+                standIn = form != null;
             }
             if (form == null) throw new ChequeProblem("The paper size \"" + Program.FormName + "\" did not appear on the cheque printer.");
 
@@ -203,11 +221,25 @@ namespace Syniq.ChequePrinter
                 PrintTicket t = r.ValidatedPrintTicket;
                 double w = t.PageMediaSize != null && t.PageMediaSize.Width.HasValue ? Layout.ToMm(t.PageMediaSize.Width.Value) : 0;
                 double h = t.PageMediaSize != null && t.PageMediaSize.Height.HasValue ? Layout.ToMm(t.PageMediaSize.Height.Value) : 0;
-                if (Math.Abs(w - s.LeafHeightMm) > 0.6 || Math.Abs(h - s.LeafWidthMm) > 0.6)
+                double wantW = standIn ? form.WidthMm : s.LeafHeightMm, wantH = standIn ? form.HeightMm : s.LeafWidthMm;
+                if (Math.Abs(w - wantW) > 0.6 || Math.Abs(h - wantH) > 0.6)
                     throw new ChequeProblem(string.Format("The cheque printer would not take the cheque paper size (it offered {0:0.#} x {1:0.#} mm).", w, h));
                 q.DefaultPrintTicket = t;
                 q.Commit();
             }
+        }
+
+        /// <summary>The stand-in queue's paper: A4 if offered, else the smallest offered size the leaf fits on in landscape.</summary>
+        static MediaChoice StandInPaper(PrinterCaps caps, Settings s)
+        {
+            MediaChoice best = null;
+            foreach (MediaChoice m in caps.Media)
+            {
+                if (m.Option == "psk:ISOA4") return m;
+                if (m.WidthMm > m.HeightMm || m.WidthMm + 0.5 < s.LeafHeightMm || m.HeightMm + 0.5 < s.LeafWidthMm) continue;
+                if (best == null || m.WidthMm * m.HeightMm < best.WidthMm * best.HeightMm) best = m;
+            }
+            return best;
         }
 
         /// <summary>
@@ -432,7 +464,7 @@ namespace Syniq.ChequePrinter
                 {
                     return ex.NativeErrorCode == Spooler.ERROR_INVALID_PRINTER_NAME ? "the printer \"" + Program.QueueName + "\" is missing." : null;
                 }
-                if (!string.Equals(qi.Driver, Program.Driver, StringComparison.OrdinalIgnoreCase)) return "the printer \"" + Program.QueueName + "\" was given another driver.";
+                if (!Program.IsChequeDriver(qi.Driver)) return "the printer \"" + Program.QueueName + "\" was given another driver.";
                 if (!string.Equals(qi.Port, Program.Port, StringComparison.OrdinalIgnoreCase)) return "the printer \"" + Program.QueueName + "\" was set to print to " + qi.Port + ".";
                 if ((qi.Attributes & QueueAttributes) != QueueAttributes) return "the printer \"" + Program.QueueName + "\" was changed in Windows.";
                 double[] form = Spooler.FormSizeMm(Program.FormName);

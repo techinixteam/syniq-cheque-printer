@@ -4,8 +4,9 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using Syniq.ChequePrinter;
 
-// Draws the Syniq Cheque Printer icon (a cheque leaf) and writes a multi-size .ico:
+// Draws the Syniq Cheque Printer icon (the SyniQ app tile, src/Brand.cs) and writes a multi-size .ico:
 // 32-bit BMP frames for 16-48 px, a PNG frame for 256 px.
 internal static class MakeIcon
 {
@@ -43,29 +44,44 @@ internal static class MakeIcon
         return 0;
     }
 
+    /// <summary>
+    /// The SyniQ app tile: a rounded square in the logo cobalt (bright at the top, deep at the bottom, as the web's
+    /// sign-in hero) with the white SyniQ mark - the same artwork as the web (src/BrandArt.cs). A tile rather than
+    /// the bare mark so the tray icon is not mistaken for a browser tab's.
+    /// </summary>
     static Bitmap Draw(int s)
     {
         var b = new Bitmap(s, s, PixelFormat.Format32bppArgb);
         using (Graphics g = Graphics.FromImage(b))
         {
             g.Clear(Color.Transparent);
-            g.SmoothingMode = s <= 24 ? SmoothingMode.None : SmoothingMode.AntiAlias;
-            float u = s / 16f;
-            Color ink = Color.FromArgb(255, 21, 78, 122), accent = Color.FromArgb(255, 230, 126, 34);
-            // The leaf: a wide white card with a dark border.
-            RectangleF leaf = new RectangleF(0.5f * u, 3.5f * u, 15f * u - 1, 9f * u - 1);
-            using (var fill = new SolidBrush(Color.White)) g.FillRectangle(fill, leaf);
-            using (var pen = new Pen(ink, Math.Max(1f, u))) g.DrawRectangle(pen, leaf.X, leaf.Y, leaf.Width, leaf.Height);
-            // Payee and amount-in-words lines.
-            using (var line = new SolidBrush(ink))
-            {
-                g.FillRectangle(line, 2.5f * u, 6f * u, 8f * u, Math.Max(1f, 0.9f * u));
-                g.FillRectangle(line, 2.5f * u, 8.8f * u, 6f * u, Math.Max(1f, 0.9f * u));
-            }
-            // The amount box.
-            using (var box = new SolidBrush(accent)) g.FillRectangle(box, 11f * u, 7.2f * u, 3f * u, 2.4f * u);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            // At 16-24 px the tile fills the square (a margin would waste the few pixels there are).
+            float inset = s <= 24 ? 0f : s * 0.04f;
+            var tile = new RectangleF(inset, inset, s - 2 * inset, s - 2 * inset);
+            float r = tile.Width * 0.22f;
+            using (GraphicsPath shape = Rounded(tile, r))
+            using (var fill = new LinearGradientBrush(new PointF(0, tile.Top), new PointF(0, tile.Bottom), Brand.CobaltBright, Brand.CobaltDeep))
+                g.FillPath(fill, shape);
+            // The mark, about three quarters of the tile wide, centred (a touch high reads as centred).
+            float mw = tile.Width * (s <= 24 ? 0.84f : 0.74f);
+            float mh = mw * BrandArt.MarkHeight / BrandArt.MarkWidth;
+            Brand.DrawMark(g, new RectangleF(tile.X + (tile.Width - mw) / 2, tile.Y + (tile.Height - mh) / 2 - tile.Height * 0.02f, mw, mh), Color.White);
         }
         return b;
+    }
+
+    static GraphicsPath Rounded(RectangleF r, float radius)
+    {
+        float d = radius * 2;
+        var p = new GraphicsPath();
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
     }
 
     static byte[] Png(Bitmap b)

@@ -17,9 +17,23 @@ namespace Syniq.ChequePrinter
         public const string QueueName = "Syniq Cheque Printer";
         public const string FormName = "Syniq cheque";
         public const string Driver = "Microsoft XPS Document Writer v4";
+        /// <summary>
+        /// Stand-in driver for the cheque queue where Windows no longer has the XPS Document Writer at all: Windows 11
+        /// build 26300 (seen 2026-12-13) reports the XPS feature installed yet ships no prnms001.inf, so turning the
+        /// feature on cannot bring it back. Print To PDF is a v4 driver too - the queue still spools the job as XPS,
+        /// which is all the agent reads (the queue is paused on "nul:", so the driver itself never runs) - and it
+        /// lists the Windows forms, so the "Syniq cheque" paper size appears on it.
+        /// </summary>
+        public const string FallbackDriver = "Microsoft Print To PDF";
+
+        /// <summary>Whether a queue's driver is one the cheque queue may have (either of the two above).</summary>
+        public static bool IsChequeDriver(string driver)
+        {
+            return string.Equals(driver, Driver, StringComparison.OrdinalIgnoreCase) || string.Equals(driver, FallbackDriver, StringComparison.OrdinalIgnoreCase);
+        }
         public const string Port = "nul:";
         public const string ExeName = "SyniqChequePrinter.exe";
-        public const string Version = "1.0.0";
+        public const string Version = "1.2.0";
         const int ERROR_CANCELLED = 1223;
 
         public static string InstallDir
